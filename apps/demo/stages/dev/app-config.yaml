@@ -1,0 +1,9 @@
+# Written by the Kargo promotion from OpenTofu outputs (tf-output → yaml-update).
+# Non-secret values only. Don't edit by hand: the next promotion overwrites it.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+data:
+  APP_VERSION: "unset"
+  SECRET_PATH: "unset"

@@ -1,0 +1,19 @@
+apiVersion: kargo.akuity.io/v1alpha1
+kind: Stage
+metadata:
+  name: dev
+  namespace: demo
+spec:
+  # Runs on the self-hosted "dev" agent in kind-akp-dev, next to Vault.
+  shard: dev
+  requestedFreight:
+  - origin:
+      kind: Warehouse
+      name: demo
+    sources:
+      direct: true
+  promotionTemplate:
+    spec:
+      steps:
+      - task:
+          name: promote

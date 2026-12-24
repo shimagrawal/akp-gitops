@@ -1,0 +1,24 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: demo-dev
+  namespace: argocd
+  annotations:
+    # Lets the Kargo Stage demo/dev sync this Application.
+    kargo.akuity.io/authorized-stage: demo:dev
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/shimagrawal/akp-gitops.git
+    targetRevision: main
+    path: apps/demo/stages/dev
+  destination:
+    name: dev-workload
+    namespace: demo-app
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true, SkipDryRunOnMissingResource=true]
+    # ESO's CRDs may not exist yet on the first sync.
+    retry:
+      limit: 10
+      backoff: { duration: 15s, factor: 2, maxDuration: 3m }

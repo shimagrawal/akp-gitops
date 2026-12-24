@@ -1,0 +1,97 @@
+# One task for every stage: paths use ${{ ctx.stage }}, so a prod Stage later
+# reuses it unchanged (with its own infra/prod and credentials).
+apiVersion: kargo.akuity.io/v1alpha1
+kind: PromotionTask
+metadata:
+  name: promote
+  namespace: demo
+spec:
+  vars:
+  - name: repoURL
+    value: https://github.com/shimagrawal/akp-gitops.git
+  - name: image
+    value: ghcr.io/akuity/guestbook
+  steps:
+  - uses: git-clone
+    config:
+      repoURL: ${{ vars.repoURL }}
+      checkout:
+      - branch: main
+        path: ./src
+
+  # 1. Tell the infrastructure which version is being promoted.
+  - uses: hcl-update
+    config:
+      path: ./src/infra/${{ ctx.stage }}/terraform.tfvars
+      updates:
+      - key: app_version
+        value: ${{ imageFrom(vars.image).Tag }}
+
+  # 2. OpenTofu: writes the generated password to Vault (write-only).
+  - uses: tf-apply
+    as: apply
+    config:
+      dir: ./src/infra/${{ ctx.stage }}
+      env:
+      - name: VAULT_ADDR
+        value: http://vault.vault.svc:8200
+      - name: VAULT_TOKEN
+        value: ${{ secret('vault-tofu').token }}
+      - name: KUBE_HOST
+        value: ${{ secret('tofu-state').host }}
+      - name: KUBE_TOKEN
+        value: ${{ secret('tofu-state').token }}
+      - name: KUBE_CLUSTER_CA_CERT_DATA
+        value: ${{ secret('tofu-state').ca }}
+
+  # 3. Non-secret outputs → ConfigMap in Git.
+  - uses: tf-output
+    as: infra
+    config:
+      dir: ./src/infra/${{ ctx.stage }}
+      env:
+      - name: VAULT_ADDR
+        value: http://vault.vault.svc:8200
+      - name: VAULT_TOKEN
+        value: ${{ secret('vault-tofu').token }}
+      - name: KUBE_HOST
+        value: ${{ secret('tofu-state').host }}
+      - name: KUBE_TOKEN
+        value: ${{ secret('tofu-state').token }}
+      - name: KUBE_CLUSTER_CA_CERT_DATA
+        value: ${{ secret('tofu-state').ca }}
+  - uses: yaml-update
+    config:
+      path: ./src/apps/demo/stages/${{ ctx.stage }}/app-config.yaml
+      updates:
+      - key: data.APP_VERSION
+        value: ${{ task.outputs['infra'].app_version.value }}
+      - key: data.SECRET_PATH
+        value: ${{ task.outputs['infra'].secret_path.value }}
+
+  # 4. The app itself.
+  - uses: kustomize-set-image
+    config:
+      path: ./src/apps/demo/stages/${{ ctx.stage }}
+      images:
+      - image: ${{ vars.image }}
+        tag: ${{ imageFrom(vars.image).Tag }}
+
+  # The tf-apply output is deliberately not put in the commit message.
+  - uses: git-commit
+    as: commit
+    config:
+      path: ./src
+      message: "demo/${{ ctx.stage }}: promote ${{ imageFrom(vars.image).Tag }}"
+  - uses: git-push
+    config:
+      path: ./src
+
+  - uses: argocd-update
+    config:
+      apps:
+      - name: demo-${{ ctx.stage }}
+        namespace: argocd
+        sources:
+        - repoURL: ${{ vars.repoURL }}
+          desiredRevision: ${{ task.outputs['commit'].commit }}

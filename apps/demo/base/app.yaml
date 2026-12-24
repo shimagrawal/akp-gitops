@@ -1,0 +1,37 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: guestbook
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: guestbook }
+  template:
+    metadata:
+      labels: { app: guestbook }
+    spec:
+      containers:
+      - name: guestbook
+        image: ghcr.io/akuity/guestbook   # tag set per stage by Kargo
+        ports:
+        - containerPort: 3000
+        envFrom:
+        - configMapRef:
+            name: app-config               # non-secret: OpenTofu outputs, via Git
+        env:
+        - name: APP_PASSWORD               # secret: OpenTofu → Vault → ESO
+          valueFrom:
+            secretKeyRef: { name: app-secret, key: password, optional: true }
+        - name: STRIPE_API_KEY             # secret: you → Vault → ESO
+          valueFrom:
+            secretKeyRef: { name: stripe, key: api_key, optional: true }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: guestbook
+spec:
+  selector: { app: guestbook }
+  ports:
+  - port: 80
+    targetPort: 3000

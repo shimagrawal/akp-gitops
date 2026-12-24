@@ -1,0 +1,30 @@
+# OpenTofu's "kubernetes" backend stores state as a Secret and locks with a
+# Lease, both in this namespace. This identity can do that and nothing else.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tofu
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: tofu-state
+rules:
+- apiGroups: [""]
+  resources: [secrets]
+  verbs: [get, list, create, update, delete]
+- apiGroups: [coordination.k8s.io]
+  resources: [leases]
+  verbs: [get, list, create, update, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tofu-state
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: tofu-state
+subjects:
+- kind: ServiceAccount
+  name: tofu
