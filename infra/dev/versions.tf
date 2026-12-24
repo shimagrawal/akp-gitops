@@ -14,6 +14,10 @@ terraform {
   backend "kubernetes" {
     secret_suffix = "demo-dev"
     namespace     = "tofu-state"
+    # The backend always loads a kubeconfig before applying KUBE_HOST and
+    # KUBE_TOKEN, and fails if none can be found ("no configuration has been
+    # provided"). A missing file is the one case it skips, so point it at one.
+    config_path = "./no-kubeconfig"
   }
 }
 
