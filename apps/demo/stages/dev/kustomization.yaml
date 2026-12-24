@@ -6,4 +6,4 @@ resources:
 - app-config.yaml
 images:
 - name: ghcr.io/akuity/guestbook
-  newTag: v0.0.1   # updated by Kargo (kustomize-set-image)
+  newTag: v0.0.2 # updated by Kargo (kustomize-set-image)
