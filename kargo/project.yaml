@@ -2,3 +2,6 @@ apiVersion: kargo.akuity.io/v1alpha1
 kind: Project
 metadata:
   name: demo
+  annotations:
+    # Created first: the other objects live in its namespace.
+    argocd.argoproj.io/sync-wave: "-1"

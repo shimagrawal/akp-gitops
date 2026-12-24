@@ -1,0 +1,18 @@
+# Syncs the Kargo objects in kargo/ into the Kargo instance, through the
+# "kargo" destination (akp_cluster kargo_integration in akp-iac/kargo).
+# Credentials are not here: scripts/kargo-secrets.sh creates them.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kargo-demo
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/shimagrawal/akp-gitops.git
+    targetRevision: main
+    path: kargo
+  destination:
+    name: kargo
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }

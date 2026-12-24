@@ -31,6 +31,7 @@ argocd/dev/                 Applications, synced by the root app from akp-iac
   external-secrets.yaml     ESO Helm chart
   tofu-state.yaml           platform/tofu-state
   demo-dev.yaml             apps/demo/stages/dev (Kargo may sync it)
+  kargo.yaml                kargo/ → the Kargo instance (destination "kargo")
 platform/tofu-state/        ServiceAccount + Role for OpenTofu's state backend
 apps/demo/base/             guestbook, SecretStore (Vault), two ExternalSecrets
 apps/demo/stages/dev/       image tag + app-config.yaml (both written by Kargo)
@@ -76,9 +77,12 @@ Beta) with the promotion controller on, a self-hosted agent `dev` in
 `kind-akp-dev`, and the root Application from akp-iac.
 
 1. Push this repo to GitHub (public, so Argo CD needs no credentials).
-2. Merge the akp-iac change that adds the root Application. Argo CD then
-   installs Vault, ESO, `tofu-state` and `demo-dev`. The ExternalSecrets show
-   errors until step 3.
+2. In akp-iac: the root Application (environments/dev) and the Kargo
+   integration (kargo stack, `akp_cluster.kargo_integration`, which registers
+   the Kargo instance in the dev Argo CD as destination `kargo`). Argo CD then
+   installs Vault, ESO, `tofu-state` and `demo-dev` in kind, and syncs
+   `kargo/` (Project, Warehouse, PromotionTask, Stage) into Kargo. The
+   ExternalSecrets show errors until step 3.
 3. Configure Vault:
 
    ```bash
@@ -94,13 +98,11 @@ Beta) with the promotion controller on, a self-hosted agent `dev` in
    ```
 
    Within a minute ESO creates Secret `stripe` in `demo-app`.
-5. Kargo:
+5. Kargo credentials (secrets stay out of Git, so this is a script):
 
    ```bash
    kargo login https://<kargo-instance-id>.kargo.akuity.cloud --sso
-   kargo apply -f kargo/project.yaml
    ./scripts/kargo-secrets.sh      # asks for your GitHub username and token
-   kargo apply -f kargo/
    ```
 
 6. In the Kargo UI, promote the newest Freight (guestbook `v0.0.2`) to `dev`.
