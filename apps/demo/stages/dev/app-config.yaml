@@ -1,9 +1,10 @@
-# Written by the Kargo promotion from OpenTofu outputs (tf-output → yaml-update).
-# Non-secret values only. Don't edit by hand: the next promotion overwrites it.
+# Filled in during each promotion from OpenTofu outputs (tf-output →
+# yaml-update) in Kargo's scratch copy; the result is in branch stage/dev.
+# Non-secret values only.
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: app-config
 data:
-  APP_VERSION: v0.0.2
-  SECRET_PATH: demo/dev/app
+  APP_VERSION: "set-by-promotion"
+  SECRET_PATH: "set-by-promotion"

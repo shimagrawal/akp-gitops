@@ -1,5 +1,5 @@
 variable "app_version" {
-  description = "Image tag being promoted. Set by Kargo (hcl-update)."
+  description = "Image tag being promoted. Passed by the Kargo promotion (tf-apply vars)."
   type        = string
 }
 

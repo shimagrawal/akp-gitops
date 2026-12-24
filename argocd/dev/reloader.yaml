@@ -1,0 +1,20 @@
+# Restarts Deployments when a ConfigMap or Secret they use changes (for example
+# after ESO syncs a rotated password). Opt-in per Deployment with the
+# reloader.stakater.com/auto annotation.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: reloader
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://stakater.github.io/stakater-charts
+    chart: reloader
+    targetRevision: 2.2.21
+  destination:
+    name: dev-workload
+    namespace: reloader
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]

@@ -1,5 +1,8 @@
 # One task for every stage: paths use ${{ ctx.stage }}, so a prod Stage later
 # reuses it unchanged (with its own infra/prod and credentials).
+#
+#   main (sources, at the Freight's commit) → ./src   scratch copy, never pushed
+#   stage/<stage> (rendered manifests)      → ./out   the only thing pushed
 apiVersion: kargo.akuity.io/v1alpha1
 kind: PromotionTask
 metadata:
@@ -16,22 +19,24 @@ spec:
     config:
       repoURL: ${{ vars.repoURL }}
       checkout:
-      - branch: main
+      - commit: ${{ commitFrom(vars.repoURL).ID }}
         path: ./src
-
-  # 1. Tell the infrastructure which version is being promoted.
-  - uses: hcl-update
+      - branch: stage/${{ ctx.stage }}
+        create: true
+        path: ./out
+  - uses: git-clear
     config:
-      path: ./src/infra/${{ ctx.stage }}/terraform.tfvars
-      updates:
-      - key: app_version
-        value: ${{ imageFrom(vars.image).Tag }}
+      path: ./out
 
-  # 2. OpenTofu: writes the generated password to Vault (write-only).
+  # 1. Infrastructure for this stage, from the Freight's commit. The version
+  #    is passed as a variable, so nothing is written back to Git.
   - uses: tf-apply
     as: apply
     config:
       dir: ./src/infra/${{ ctx.stage }}
+      vars:
+      - name: app_version
+        value: ${{ imageFrom(vars.image).Tag }}
       env:
       - name: VAULT_ADDR
         value: http://vault.vault.svc:8200
@@ -44,7 +49,7 @@ spec:
       - name: KUBE_CLUSTER_CA_CERT_DATA
         value: ${{ secret('tofu-state').ca }}
 
-  # 3. Non-secret outputs → ConfigMap in Git.
+  # 2. Non-secret outputs into the stage's ConfigMap (in the scratch copy).
   - uses: tf-output
     as: infra
     config:
@@ -69,24 +74,30 @@ spec:
       - key: data.SECRET_PATH
         value: ${{ task.outputs['infra'].secret_path.value }}
 
-  # 4. The app itself.
+  # 3. The app's image, then render everything to plain YAML in ./out.
   - uses: kustomize-set-image
     config:
       path: ./src/apps/demo/stages/${{ ctx.stage }}
       images:
       - image: ${{ vars.image }}
         tag: ${{ imageFrom(vars.image).Tag }}
+  - uses: kustomize-build
+    config:
+      path: ./src/apps/demo/stages/${{ ctx.stage }}
+      outPath: ./out/manifests.yaml
 
-  # The tf-apply output is deliberately not put in the commit message.
+  # 4. Push the rendered manifests to stage/<stage>. The tf-apply output is
+  #    deliberately not put in the commit message.
   - uses: git-commit
     as: commit
     config:
-      path: ./src
-      message: "demo/${{ ctx.stage }}: promote ${{ imageFrom(vars.image).Tag }}"
+      path: ./out
+      message: "${{ ctx.stage }}: guestbook ${{ imageFrom(vars.image).Tag }}, main@${{ commitFrom(vars.repoURL).ID }}"
   - uses: git-push
     config:
-      path: ./src
+      path: ./out
 
+  # 5. Sync the Application and wait until it runs exactly that commit.
   - uses: argocd-update
     config:
       apps:

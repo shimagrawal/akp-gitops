@@ -10,8 +10,10 @@ spec:
   project: default
   source:
     repoURL: https://github.com/shimagrawal/akp-gitops.git
-    targetRevision: main
-    path: apps/demo/stages/dev
+    # Rendered manifests that Kargo pushes on each promotion. main holds the
+    # sources; only Kargo writes stage/* branches.
+    targetRevision: stage/dev
+    path: .
   destination:
     name: dev-workload
     namespace: demo-app

@@ -2,6 +2,10 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: guestbook
+  annotations:
+    # Reloader restarts the pod when app-config, app-secret or stripe changes,
+    # so new values (a rotated password, new TF outputs) reach the env vars.
+    reloader.stakater.com/auto: "true"
 spec:
   replicas: 1
   selector:

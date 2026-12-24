@@ -30,31 +30,44 @@ argocd/dev/                 Applications, synced by the root app from akp-iac
   vault.yaml                Vault Helm chart, dev mode (in-memory, root token "root")
   external-secrets.yaml     ESO Helm chart
   tofu-state.yaml           platform/tofu-state
-  demo-dev.yaml             apps/demo/stages/dev (Kargo may sync it)
+  demo-dev.yaml             branch stage/dev (rendered by Kargo)
+  reloader.yaml             restarts pods when their ConfigMap/Secrets change
   kargo.yaml                kargo/ → the Kargo instance (destination "kargo")
 platform/tofu-state/        ServiceAccount + Role for OpenTofu's state backend
 apps/demo/base/             guestbook, SecretStore (Vault), two ExternalSecrets
-apps/demo/stages/dev/       image tag + app-config.yaml (both written by Kargo)
+apps/demo/stages/dev/       overlay; Kargo fills in the tag and app-config.yaml
 infra/dev/                  OpenTofu run by the promotion
 kargo/                      Project, Warehouse, PromotionTask, Stage dev
 scripts/vault-bootstrap.sh  Vault policies + Kubernetes auth for ESO
 scripts/kargo-secrets.sh    the Kargo project's credentials
 ```
 
+## Branches
+
+- `main`: sources only (manifests, overlays, infra code). Changed by people.
+- `stage/dev` (later `stage/prod`): plain rendered YAML. Written only by Kargo;
+  Argo CD's `demo-dev` tracks it.
+
+Each Freight is a guestbook image tag plus a commit of `main` (only changes
+under `apps/demo/` and `infra/` make new Freight), so manifest and infra
+changes are promoted stage by stage like an image.
+
 ## Flow
 
 ```
 Promote (Kargo) ─► promotion pod on the dev agent (kind-akp-dev)
-  git-clone
-  hcl-update      infra/dev/terraform.tfvars: app_version = <tag>
-  tf-apply        ephemeral password ─► Vault secret/demo/dev/app (write-only)
+  git-clone       main @ Freight commit → ./src (scratch), stage/dev → ./out
+  tf-apply        ./src/infra/dev, app_version passed as a variable
+                  ephemeral password ─► Vault secret/demo/dev/app (write-only)
                   state ─► Secret in namespace tofu-state (locked)
   tf-output       app_version, secret_path (non-secret)
-  yaml-update     apps/demo/stages/dev/app-config.yaml
-  kustomize-set-image, git-commit, git-push
-  argocd-update   demo-dev at that exact commit
-Argo CD ─► Deployment, ConfigMap app-config, ExternalSecrets
-ESO     ─► reads Vault (demo/dev/* only) ─► Secrets app-secret, stripe ─► pod
+  yaml-update     ./src app-config.yaml (scratch only)
+  kustomize-set-image, kustomize-build ─► ./out/manifests.yaml
+  git-commit, git-push ─► stage/dev
+  argocd-update   demo-dev, and wait until it runs exactly that commit
+Argo CD  ─► Deployment, ConfigMap app-config, ExternalSecrets
+ESO      ─► reads Vault (demo/dev/* only) ─► Secrets app-secret, stripe
+Reloader ─► restarts the pod when any of them change
 ```
 
 ## Who can do what
@@ -118,7 +131,7 @@ K="kubectl --context kind-akp-dev"
 
 # Non-secret outputs arrived through Git:
 $K -n demo-app get configmap app-config -o jsonpath='{.data}'; echo
-git log -1 -p -- apps/demo/stages/dev    # after git pull: the tag and config, no secret
+git fetch && git show origin/stage/dev --stat   # rendered manifests: tag + config, no secret
 
 # Both secrets reached the pod (prints lengths, not values):
 $K -n demo-app exec deploy/guestbook -- sh -c 'echo "APP_PASSWORD ${#APP_PASSWORD} chars, STRIPE_API_KEY ${#STRIPE_API_KEY} chars"'
@@ -131,9 +144,8 @@ $K -n tofu-state get secret tfstate-default-demo-dev -o jsonpath='{.data.tfstate
 $K -n demo-app delete secret app-secret && sleep 70 && $K -n demo-app get secret app-secret
 ```
 
-If `APP_PASSWORD` shows 0 chars, the pod started before ESO created the
-Secret: `kubectl rollout restart deploy/guestbook -n demo-app`. (Environment
-variables are read only at start; Reloader would automate this.)
+Environment variables are read only when a container starts; Reloader
+restarts the pod when `app-config`, `app-secret` or `stripe` changes.
 
 Also look at the promotion in the Kargo UI: the `tf-apply` and `tf-output`
 steps show no password.
@@ -141,16 +153,19 @@ steps show no password.
 ## Rotate
 
 - Generated password: bump `app_password_version` in
-  `infra/dev/terraform.tfvars`, push, promote. OpenTofu writes a new value;
-  other promotions leave it alone.
+  `infra/dev/terraform.tfvars` and push to main. That makes new Freight;
+  promote it. OpenTofu writes a new value; other promotions leave it alone.
 - Stripe key: change it in the Vault UI. No promotion; ESO syncs it.
 
-Then restart the Deployment so the pod reads the new values.
+Reloader then restarts the pod with the new values.
 
 ## Demo limits
 
 - Vault runs in dev mode: a restart wipes it. Re-run step 3 and 4, then
   promote again (or bump the version) to rewrite `demo/dev/app`.
 - The Vault and state tokens last 7 days; re-run `scripts/kargo-secrets.sh`.
+- Only Kargo should push to `stage/*`. Kargo uses your personal token here,
+  so a branch rule can't tell it apart from you; with a GitHub App for Kargo,
+  a ruleset can restrict `stage/*` to the App.
 - `dev` only. A `prod` Stage reuses the same PromotionTask with
   `infra/prod`, its own Vault paths, credentials and `shard: prod`.
