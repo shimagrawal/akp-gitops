@@ -1,0 +1,119 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    reloader.stakater.com/auto: "true"
+  name: guestbook
+  namespace: demo-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: guestbook
+  template:
+    metadata:
+      labels:
+        app: guestbook
+    spec:
+      containers:
+      - env:
+        - name: APP_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              key: password
+              name: app-secret
+              optional: true
+        - name: STRIPE_API_KEY
+          valueFrom:
+            secretKeyRef:
+              key: api_key
+              name: stripe
+              optional: true
+        envFrom:
+        - configMapRef:
+            name: app-config
+        image: ghcr.io/akuity/guestbook:v0.0.2
+        name: guestbook
+        ports:
+        - containerPort: 3000
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: guestbook
+  namespace: demo-app
+spec:
+  ports:
+  - port: 80
+    targetPort: 3000
+  selector:
+    app: guestbook
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: eso-demo
+  namespace: demo-app
+---
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata:
+  name: vault
+  namespace: demo-app
+spec:
+  provider:
+    vault:
+      auth:
+        kubernetes:
+          mountPath: kubernetes
+          role: eso-demo-dev
+          serviceAccountRef:
+            name: eso-demo
+      path: secret
+      server: http://vault.vault.svc:8200
+      version: v2
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: app
+  namespace: demo-app
+spec:
+  data:
+  - remoteRef:
+      key: demo/dev/app
+      property: password
+    secretKey: password
+  refreshInterval: 1m
+  secretStoreRef:
+    kind: SecretStore
+    name: vault
+  target:
+    name: app-secret
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: stripe
+  namespace: demo-app
+spec:
+  data:
+  - remoteRef:
+      key: demo/dev/stripe
+      property: api_key
+    secretKey: api_key
+  refreshInterval: 1m
+  secretStoreRef:
+    kind: SecretStore
+    name: vault
+  target:
+    name: stripe
+---
+apiVersion: v1
+data:
+  APP_VERSION: v0.0.2
+  SECRET_PATH: demo/dev/app
+kind: ConfigMap
+metadata:
+  name: app-config
+  namespace: demo-app
