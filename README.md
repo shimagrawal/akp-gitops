@@ -110,7 +110,7 @@ Beta) with the promotion controller on, a self-hosted agent `dev` in
    # Secrets engines → secret → Create secret: path demo/dev/stripe, key api_key
    ```
 
-   Within a minute ESO creates Secret `stripe` in `demo-app`.
+   Within seconds ESO creates Secret `stripe` in `demo-app`.
 5. Kargo credentials (secrets stay out of Git, so this is a script):
 
    ```bash
@@ -141,7 +141,7 @@ $K -n tofu-state get secret tfstate-default-demo-dev -o jsonpath='{.data.tfstate
   | base64 -d | gunzip | grep -c "$($K -n demo-app get secret app-secret -o jsonpath='{.data.password}' | base64 -d)"
 
 # ESO self-heals:
-$K -n demo-app delete secret app-secret && sleep 70 && $K -n demo-app get secret app-secret
+$K -n demo-app delete secret app-secret && sleep 10 && $K -n demo-app get secret app-secret
 ```
 
 Environment variables are read only when a container starts; Reloader

@@ -28,7 +28,7 @@ kind: ExternalSecret
 metadata:
   name: app
 spec:
-  refreshInterval: 1m
+  refreshInterval: 5s   # short for demos; production is usually 1h or more
   secretStoreRef: { name: vault, kind: SecretStore }
   target: { name: app-secret }
   data:
@@ -41,7 +41,7 @@ kind: ExternalSecret
 metadata:
   name: stripe
 spec:
-  refreshInterval: 1m
+  refreshInterval: 5s   # short for demos; production is usually 1h or more
   secretStoreRef: { name: vault, kind: SecretStore }
   target: { name: stripe }
   data:
