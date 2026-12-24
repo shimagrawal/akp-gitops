@@ -84,7 +84,7 @@ spec:
       key: demo/dev/app
       property: password
     secretKey: password
-  refreshInterval: 1m
+  refreshInterval: 5s
   secretStoreRef:
     kind: SecretStore
     name: vault
@@ -102,7 +102,7 @@ spec:
       key: demo/dev/stripe
       property: api_key
     secretKey: api_key
-  refreshInterval: 1m
+  refreshInterval: 5s
   secretStoreRef:
     kind: SecretStore
     name: vault
