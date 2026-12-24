@@ -12,6 +12,12 @@ spec:
     repoURL: https://stakater.github.io/stakater-charts
     chart: reloader
     targetRevision: 2.2.21
+    helm:
+      valuesObject:
+        reloader:
+          # Restart by bumping a pod-template annotation instead of adding an
+          # env var, so the change doesn't show up as drift in Argo CD.
+          reloadStrategy: annotations
   destination:
     name: dev-workload
     namespace: reloader
